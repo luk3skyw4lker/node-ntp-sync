@@ -136,3 +136,59 @@ describe('Client reply validation', () => {
 		await expect(client.syncTime()).rejects.toThrow(/unsynchronized/);
 	});
 });
+
+describe('Client against the library Server', () => {
+	let server;
+
+	afterEach(() => new Promise(resolve => server.socket.close(resolve)));
+
+	function startServer(handler) {
+		server = new Server();
+		server.handle(handler);
+		return new Promise(resolve => {
+			server.socket.once('listening', resolve);
+			server.listen(0, '127.0.0.1');
+		});
+	}
+
+	test('concurrent syncTime calls on one Client both resolve', async () => {
+		await startServer((message, response) => {
+			message.transmitTimestamp = Date.now() / 1000;
+			response(message);
+		});
+
+		const client = new Client('127.0.0.1', server.address().port, { timeout: 1000 });
+		const results = await Promise.all([client.syncTime(), client.syncTime()]);
+
+		expect(results).toHaveLength(2);
+		results.forEach(({ t }) => expect(Math.abs(t)).toBeLessThan(0.05));
+	});
+
+	test('round trip offset and delay are close to zero', async () => {
+		await startServer((message, response) => {
+			message.transmitTimestamp = Date.now() / 1000;
+			response(message);
+		});
+
+		const client = new Client('127.0.0.1', server.address().port, { timeout: 1000 });
+		const before = Date.now() / 1000;
+		const { t, d, originateTimestamp, receiveTimestamp } = await client.syncTime();
+
+		// Timestamps must keep their fractional part (no whole-second truncation).
+		expect(Math.abs(originateTimestamp - NTP_DELTA - before)).toBeLessThan(0.05);
+		expect(Math.abs(receiveTimestamp - NTP_DELTA - before)).toBeLessThan(0.05);
+		expect(Math.abs(t)).toBeLessThan(0.05);
+		expect(d).toBeGreaterThanOrEqual(-0.001);
+		expect(d).toBeLessThan(0.05);
+	});
+
+	test('server fills in transmitTimestamp when the handler does not', async () => {
+		await startServer((message, response) => response(message));
+
+		const client = new Client('127.0.0.1', server.address().port, { timeout: 1000 });
+		const { t, d } = await client.syncTime();
+
+		expect(Math.abs(t)).toBeLessThan(0.05);
+		expect(d).toBeLessThan(0.05);
+	});
+});
