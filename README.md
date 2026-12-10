@@ -56,7 +56,9 @@ const server = new NTPServer();
 server.handle((message, response) => {
 	console.log('Server message:', message);
 
-	message.transmitTimestamp = Math.floor(Date.now() / 1000);
+	// Unix seconds, keep the fraction. If left unset, the server stamps it
+	// automatically right before sending the reply.
+	message.transmitTimestamp = Date.now() / 1000;
 
 	response(message);
 });
