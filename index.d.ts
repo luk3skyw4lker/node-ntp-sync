@@ -1,3 +1,7 @@
+import { EventEmitter } from 'events';
+import { AddressInfo } from 'net';
+import { RemoteInfo, Socket } from 'dgram';
+
 export interface NTPPacket {
   /**
    * 2-bit integer warning of an impending leap second to be inserted or deleted
@@ -95,11 +99,11 @@ export interface NTPPacket {
   /**
    * Total round-trip delay to the reference clock, in seconds.
    */
-  rootDelay: Buffer;
+  rootDelay: number;
   /**
    * Total dispersion to the reference clock, in seconds.
    */
-  rootDispersion: Buffer;
+  rootDispersion: number;
   /**
    * Time at the client when the reply arrived from the server, in seconds.
    */
@@ -128,6 +132,10 @@ export interface NTPOptions {
 
 declare class Client {
   constructor(server?: string, port?: number, options?: NTPOptions);
+  /**
+   * Socket used by the most recent `syncTime()` call (each call uses its own).
+   */
+  socket: Socket;
   syncTime(): Promise<NTPPacket>;
 }
 
@@ -135,8 +143,25 @@ export interface ServerOptions {
   onInvalidPacket?: (message: string, error: any) => any;
 }
 
-declare class Server {
+declare class Server extends EventEmitter {
   constructor(options?: ServerOptions);
+  socket: Socket;
   handle(handler: Function): void;
-  listen(port?: number, callback?: Function): Server;
+  /**
+   * Binds the server socket. Defaults to port 4567 on all addresses.
+   */
+  listen(port?: number, address?: string): Server;
+  /**
+   * Binding errors are emitted as `error` on `server.socket`; the callback
+   * receives no arguments.
+   */
+  listen(port: number, callback: () => void): Server;
+  send(
+    rinfo: RemoteInfo,
+    message: NTPPacket,
+    callback?: (error: Error | null, bytes: number) => void
+  ): Server;
+  address(): AddressInfo;
 }
+
+export { Client, Server };
