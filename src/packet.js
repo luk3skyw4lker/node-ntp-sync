@@ -75,8 +75,8 @@ class NTPPacket {
 		packet.leapIndicator = (data[0] >> 6) & 0x3;
 		packet.version = (data[0] >> 3) & 0x7;
 		packet.mode = data[0] & 0x7;
-		packet.stratum = parseInt(data[1]) || 2;
-		packet.pollInterval = parseInt(data[2]) || 10;
+		packet.stratum = data[1];
+		packet.pollInterval = data[2];
 		packet.precision = parseInt(data[3]);
 		packet.rootDelay = data.readUInt32BE(4) / (2 ** 16);
 		packet.rootDispersion = data.readUInt32BE(8) / (2 ** 16);
